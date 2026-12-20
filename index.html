@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dan Clear % Calculator</title>
+<style>
+  :root {
+    --bg: #f3efe6;
+    --panel: #fffdf8;
+    --ink: #1d1a17;
+    --muted: #6d655b;
+    --line: #d8d0c2;
+    --red: #c8252c;
+    --blue: #1f4f8f;
+    --gold: #b8860b;
+    --ok: #1f7a3d;
+    --bad: #c8252c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17181c;
+      --panel: #202228;
+      --ink: #f1ede4;
+      --muted: #9b968c;
+      --line: #3a3d46;
+      --red: #ff5a60;
+      --blue: #6fa3e8;
+      --gold: #e3b341;
+      --ok: #5fcf85;
+      --bad: #ff6b70;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+    padding: 32px 16px 56px;
+  }
+  main { max-width: 680px; margin: 0 auto; }
+  h1 {
+    font-size: clamp(1.8rem, 5vw, 2.5rem);
+    margin: 0 0 6px;
+    letter-spacing: -0.02em;
+  }
+  .sub { color: var(--muted); margin: 0 0 28px; line-height: 1.5; }
+
+  .result {
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: 14px;
+    padding: 22px 24px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .result .label { font-size: 1rem; opacity: .8; }
+  .result .value {
+    font-size: clamp(2.4rem, 9vw, 3.6rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .result .value.empty { opacity: .35; }
+
+  .maps { display: grid; gap: 12px; }
+  .map {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left: 6px solid var(--red);
+    border-radius: 10px;
+    padding: 14px 16px 16px;
+  }
+  .map:nth-child(2) { border-left-color: var(--blue); }
+  .map:nth-child(3) { border-left-color: var(--gold); }
+  .map:nth-child(4) { border-left-color: var(--ok); }
+  .map h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  input {
+    width: 100%;
+    font: inherit;
+    font-size: 1.1rem;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  input:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+  input.invalid { border-color: var(--bad); }
+
+  .actions { display: flex; align-items: center; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
+  button {
+    font: inherit;
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--ink); }
+  button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .msg { color: var(--bad); font-size: .9rem; min-height: 1.2em; }
+
+  .formula {
+    margin-top: 28px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .9rem;
+    line-height: 1.6;
+  }
+  code { background: var(--panel); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dan clear % calculator</h1>
+  <p class="sub">For each of the 4 maps, enter your accuracy % and the map's note count. The Dan % is weighted by notes, so longer maps count more.</p>
+
+  <section class="result" aria-live="polite">
+    <span class="label">Dan %</span>
+    <span class="value empty" id="result">--</span>
+  </section>
+
+  <section class="maps" id="maps"></section>
+
+  <div class="actions">
+    <button type="button" id="reset">Reset</button>
+    <span class="msg" id="msg"></span>
+  </div>
+
+  <p class="formula">
+    Formula: <code>Dan % = (%1×N1 + %2×N2 + %3×N3 + %4×N4) ÷ (N1 + N2 + N3 + N4)</code><br>
+    %n is the percentage on map n and Nn is its note count.
+  </p>
+</main>
+
+<script>
+  const mapsEl = document.getElementById('maps');
+  const resultEl = document.getElementById('result');
+  const msgEl = document.getElementById('msg');
+
+  for (let i = 1; i <= 4; i++) {
+    mapsEl.insertAdjacentHTML('beforeend', `
+      <div class="map">
+        <h2>Map ${i}</h2>
+        <div class="fields">
+          <div>
+            <label for="p${i}">Percentage (%${i})</label>
+            <input id="p${i}" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="e.g. 98.5">
+          </div>
+          <div>
+            <label for="n${i}">Notes (N${i})</label>
+            <input id="n${i}" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 520">
+          </div>
+        </div>
+      </div>`);
+  }
+
+  const inputs = [...document.querySelectorAll('input')];
+
+  function calculate() {
+    let weighted = 0, notes = 0, problem = '';
+    let filled = 0;
+
+    inputs.forEach(el => el.classList.remove('invalid'));
+
+    for (let i = 1; i <= 4; i++) {
+      const pEl = document.getElementById('p' + i);
+      const nEl = document.getElementById('n' + i);
+      const pRaw = pEl.value.trim().replace(',', '.');
+      const nRaw = nEl.value.trim();
+      if (pRaw === '' && nRaw === '') continue;
+
+      const p = parseFloat(pRaw);
+      const n = parseFloat(nRaw);
+
+      if (pRaw === '' || isNaN(p) || p < 0 || p > 100) {
+        pEl.classList.add('invalid');
+        problem = problem || `Map ${i}: enter a percentage between 0 and 100.`;
+        continue;
+      }
+      if (nRaw === '' || isNaN(n) || n <= 0) {
+        nEl.classList.add('invalid');
+        problem = problem || `Map ${i}: enter the note count (more than 0).`;
+        continue;
+      }
+      weighted += p * n;
+      notes += n;
+      filled++;
+    }
+
+    msgEl.textContent = problem;
+
+    if (problem || filled < 4) {
+      resultEl.textContent = '--';
+      resultEl.classList.add('empty');
+      if (!problem && filled > 0) msgEl.textContent = `Fill in all 4 maps (${filled}/4 done).`;
+      return;
+    }
+    resultEl.textContent = (weighted / notes).toFixed(2) + '%';
+    resultEl.classList.remove('empty');
+  }
+
+  inputs.forEach(el => el.addEventListener('input', calculate));
+  document.getElementById('reset').addEventListener('click', () => {
+    inputs.forEach(el => el.value = '');
+    calculate();
+    inputs[0].focus();
+  });
+</script>
+</body>
+</html>
